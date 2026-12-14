@@ -5,7 +5,6 @@
     "products": [
       {
         "name": "default",
-        "signingConfig": "default",
         // compileSdkVersion 不在此显式配置：HarmonyOS 运行环境默认使用 DevEco Studio 自带 SDK（API 26）
         "targetSdkVersion": "26.0.0",
         // 向下兼容到 HarmonyOS 6.0.0 (API 20)，保证真机可安装
@@ -44,3 +43,4 @@
     }
   ]
 }
+
