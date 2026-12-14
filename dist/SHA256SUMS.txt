@@ -1,2 +1,2 @@
-3aebe2975c7b439ee0c61daecbfc57cb0a76743229b9de6234cf9dcac34ba347  LocAI-1.2.0-signed.hap
-85b161dbf1224ba5871665c5143cdc4e53b649d9a852efb9f93b3ddd0ab60ddc  LocAI-1.2.0-unsigned.hap
+12f871899cf2a472c1d6607fb23754602ae4fde29a8e2fc1bebefbdd4b47ac35  LocAI-1.3.0-signed.hap
+78ac4ba76d8ad66109552f8d34fc73a6ab462fed945269938ac1c265931c20b9  LocAI-1.3.0-unsigned.hap

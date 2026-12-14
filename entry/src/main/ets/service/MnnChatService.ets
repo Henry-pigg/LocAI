@@ -30,6 +30,28 @@ export class MnnChatService {
   private gpuShipped?: boolean = undefined;
   /** GPU 后端装载失败并已回落到 CPU 时置位，设置页可提示一次 */
   public lastBackendFallback: string = '';
+
+  // ------------------------------------------------------------------
+  // 运行时工程指标：供开发者监控看板读取，全部为进程内真实计数
+  // ------------------------------------------------------------------
+  /** 引擎初始化成功的时刻（ms），0 表示尚未初始化 */
+  public engineStartedAt: number = 0;
+  /** 最近一次模型装载耗时（ms），0 表示本次启动还没装载过 */
+  public lastLoadMs: number = 0;
+  /** 本次进程内成功装载模型的次数 */
+  public loadCount: number = 0;
+  /** 本次进程内完成的生成次数 */
+  public totalGenerations: number = 0;
+  /** 累计解码 token 数 */
+  public totalDecodeTokens: number = 0;
+  /** 累计 prefill 耗时（ms） */
+  public totalPrefillMs: number = 0;
+  /** 历史峰值内存（MB），取每次推理上报的峰值最大值 */
+  public peakMemoryMB: number = 0;
+  /** 最近一次完成的推理遥测 */
+  public lastTelemetry: InferenceTelemetry | undefined = undefined;
+  /** 最近一次推理完成时刻（ms） */
+  public lastGenerationAt: number = 0;
   /** 上次装载时实际使用的“装载期参数”签名（线程/精度/内存/调度） */
   private appliedLoadSig: string = '';
   /** 是否正在装载模型（大模型装载要十几秒，UI 需要显示状态） */
@@ -86,6 +108,7 @@ export class MnnChatService {
         const success: boolean = mnnchat.initEngine(filesDir);
         Logger.info(`MNN Engine initialized: ${success}`);
         this.isEngineInitialized = true;
+        this.engineStartedAt = Date.now();
         this.refreshDemoMode();
       }
     } catch (err) {
@@ -199,6 +222,10 @@ export class MnnChatService {
 
   public isLoadingModel(): boolean {
     return this.loadingModel;
+  }
+
+  public isGeneratingState(): boolean {
+    return this.isGenerating;
   }
 
   private notifyLoadingChanged(loading: boolean): void {
@@ -339,6 +366,42 @@ export class MnnChatService {
 
   public getInferenceConfig(): InferenceConfig {
     return this.currentConfig;
+  }
+
+  /** 原生引擎版本号（libMNN 的 MNN_VERSION），拿不到时返回空串 */
+  public getEngineVersion(): string {
+    try {
+      if (mnnchat && typeof mnnchat.getEngineVersion === 'function') {
+        return mnnchat.getEngineVersion() as string;
+      }
+    } catch (err) {
+      Logger.warn(`getEngineVersion failed: ${err}`);
+    }
+    return '';
+  }
+
+  /** 原生侧实际生效的配置（GPU 回落 CPU 后这里才是真实值） */
+  public getNativeAppliedConfig(): string {
+    try {
+      if (mnnchat && typeof mnnchat.getAppliedConfig === 'function') {
+        return mnnchat.getAppliedConfig() as string;
+      }
+    } catch (err) {
+      Logger.warn(`getAppliedConfig failed: ${err}`);
+    }
+    return '';
+  }
+
+  /** 原生侧最近一次推理统计原始 JSON */
+  public getNativeStats(): string {
+    try {
+      if (mnnchat && typeof mnnchat.getInferenceStats === 'function') {
+        return mnnchat.getInferenceStats() as string;
+      }
+    } catch (err) {
+      Logger.warn(`getInferenceStats failed: ${err}`);
+    }
+    return '';
   }
 
   public setInferenceConfig(config: InferenceConfig): void {
@@ -511,6 +574,7 @@ export class MnnChatService {
   }
 
   public async loadModel(model: ModelInfo, config?: InferenceConfig): Promise<boolean> {
+    const loadStartedAt: number = Date.now();
     try {
       const cfg: InferenceConfig = config || this.currentConfig;
       // 大模型（≥2B，权重 2GB 以上）强制走低内存映射：
@@ -555,6 +619,8 @@ export class MnnChatService {
         if (success) {
           this.appliedConfigSig = cfg.toJsonString();
           this.appliedLoadSig = this.loadTimeSig(cfg);
+          this.lastLoadMs = Date.now() - loadStartedAt;
+          this.loadCount++;
           Logger.info(`Applied config: ${this.appliedConfigSig}`);
         }
         if (success && model.id !== '') {
@@ -565,6 +631,8 @@ export class MnnChatService {
         return success;
       }
       this.currentModel.isLoaded = true;
+      this.lastLoadMs = Date.now() - loadStartedAt;
+      this.loadCount++;
       return true;
     } catch (err) {
       Logger.error(`Failed to load model: ${err}`);
@@ -700,6 +768,12 @@ export class MnnChatService {
       }
 
       targetMessage.telemetry = telemetry;
+      this.totalGenerations++;
+      this.totalDecodeTokens += Math.max(0, telemetry.decodeTokens);
+      this.totalPrefillMs += Math.max(0, telemetry.prefillLatencyMs);
+      this.peakMemoryMB = Math.max(this.peakMemoryMB, telemetry.peakMemoryMB);
+      this.lastTelemetry = telemetry;
+      this.lastGenerationAt = Date.now();
 
       if (listener && listener.onComplete) {
         listener.onComplete(telemetry);

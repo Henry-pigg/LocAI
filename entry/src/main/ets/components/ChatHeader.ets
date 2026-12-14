@@ -13,6 +13,7 @@ export struct ChatHeader {
   onOpenSettings?: () => void;
   onOpenHistory?: () => void;
   onNewChat?: () => void;
+  onOpenMonitor?: () => void;
 
   private statusText(): string {
     if (this.isLoadingModel) {
@@ -96,6 +97,42 @@ export struct ChatHeader {
       .layoutWeight(1)
 
       Row({ space: 4 }) {
+        // 开发者监控：常驻在对话页标题栏，随时可看引擎与推理的实时工程数据
+        if (Immersive.isSupported()) {
+          Button({ type: ButtonType.Circle, stateEffect: true, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+            SymbolGlyph($r('sys.symbol.waveform'))
+              .fontSize(20)
+              .fontColor([Constants.COLOR_TEXT_SECONDARY])
+              .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          }
+          .width(40)
+          .height(40)
+          .padding(0)
+          .backgroundColor(Color.Transparent)
+          .systemMaterial(Immersive.titleMaterial())
+          .onClick(() => {
+            if (this.onOpenMonitor) {
+              this.onOpenMonitor();
+            }
+          })
+        } else {
+          Button({ type: ButtonType.Circle, stateEffect: true, buttonStyle: ButtonStyleMode.TEXTUAL }) {
+            SymbolGlyph($r('sys.symbol.waveform'))
+              .fontSize(20)
+              .fontColor([Constants.COLOR_TEXT_SECONDARY])
+              .renderingStrategy(SymbolRenderingStrategy.SINGLE)
+          }
+          .width(40)
+          .height(40)
+          .padding(0)
+          .backgroundColor(Color.Transparent)
+          .onClick(() => {
+            if (this.onOpenMonitor) {
+              this.onOpenMonitor();
+            }
+          })
+        }
+
         // 历史会话：26+ 叠超薄材质；低版本退回透明圆钮（标题栏本身有渐变蒙版，层级不会丢）
         if (Immersive.isSupported()) {
           Button({ type: ButtonType.Circle, stateEffect: true, buttonStyle: ButtonStyleMode.TEXTUAL }) {

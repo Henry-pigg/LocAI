@@ -5,9 +5,9 @@
 LocAI 把大模型完整跑在手机本地：装载模型后全程离线推理，对话内容不出设备。这个仓库是 **LocAI 社区版（GitHub 分发版）**，与华为应用市场版本的区别是：应用市场版为了过审不联网、模型只能本地导入；社区版恢复了**在线拉取模型**，打开应用即可从魔搭 ModelScope 直接拉一个 MNN 模型下来对话。
 
 - 包名：`com.henry.local`
-- 版本：`1.2.0`（versionCode 1000003）
+- 版本：`1.3.0`（versionCode 1000004）
 - 目标 SDK：HarmonyOS API 26，向下兼容 HarmonyOS 6.0.0（API 20）
-- 安装包：[Releases v1.2.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.2.0) → `LocAI-1.2.0-signed.hap`（约 7.6 MB，不含模型；模型按需拉取）
+- 安装包：[Releases v1.3.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.3.0) → `LocAI-1.3.0-signed.hap`（约 7.7 MB，不含模型；模型按需拉取）
 
 ---
 
@@ -16,9 +16,10 @@ LocAI 把大模型完整跑在手机本地：装载模型后全程离线推理�
 - **在线模型库**：内置 12 个可直接装载的 MNN 模型（0.36B 到 8B），带实时进度、速度与体积；也可以**粘贴魔搭 / HuggingFace / hf-mirror 的仓库链接**，应用会读取仓库文件清单后逐文件下载（不依赖系统下载器，失败自动重试）。
 - **本地导入**：自己用 `llmexport.py` 导出 MNN 模型目录，打成 zip 后从文件选择器导入（解压、识别 `config.json`、登记清单）。
 - **端侧推理**：C++ NAPI 封装 `MNN::Transformer::Llm`，流式 Token 经线程安全函数回传 ArkUI，首 Token / 解码速率 / 峰值内存实时可见。
+- **开发者监控看板**：对话页标题栏波形图标进入，1 秒刷新，展示引擎装载耗时、实际下发配置、推理遥测、设备与 ABI、模型占用、下载链路等真实工程数据（详见下节）。
 - **对话体验**：Markdown 与代码高亮、公式排版、深度思考（CoT）折叠卡片、会话历史、复制与重新生成。
 - **模型级参数**：每个模型独立保存 temperature / top-p / 上下文长度 / 线程数 / 量化精度 / 系统提示词。
-- **合规与隐私**：首启隐私政策同意页、设置页政策入口、AI 生成内容显式标识与隐式水印；`INTERNET` 权限只用于在线拉取模型。
+- **隐私**：首启隐私政策同意页、设置页政策入口；`INTERNET` 权限只用于在线拉取模型，对话内容不出设备。
 
 ## 在线模型库
 
@@ -56,22 +57,45 @@ owner/name            # 不带域名时默认按魔搭解析
 
 下载完成后落到应用私有目录 `files/models/<id>/` 并登记到 `files/models/manifest.json`。
 
+## 开发者监控看板
+
+面向 GitHub 开发者分发场景，对话页标题栏的波形图标进入「开发者监控」浮层。页面每秒采样一次，所有数值来自当前进程计数或系统接口，不做平滑和估算；系统接口拿不到的字段显示 `—`。
+
+| 分组 | 指标 | 来源 / 含义 |
+| --- | --- | --- |
+| 概览 | 引擎运行时长、装载次数 | `MnnChatService.engineStartedAt / loadCount` |
+| 概览 | 解码速度、均值 | 最近一次与最近 20 次的 `decodeSpeedTokensPerSec` |
+| 概览 | 首 Token、累计 Token | `prefillLatencyMs`、本次/累计 `decodeTokens` |
+| 引擎 | 状态、MNN 版本 | 引擎初始化、装载中、示例引擎、空载；`getEngineVersion()` |
+| 引擎 | 当前模型、参数/量化、模型装载耗时、装载次数、运行时长 | `MnnChatService` 进程内计数，装载耗时含原生 `loadModel` 全流程 |
+| 装载参数 | 后端、线程、精度、内存模式、CPU 调度、上下文/上限、采样器 | 当前 `InferenceConfig` |
+| 装载参数 | 实际下发配置 | 原生 `getAppliedConfig()`，GPU 回落 CPU 后以这里为准 |
+| 推理 | Prefill、解码 Token、解码速度、引擎峰值内存、历史峰值、累计 Prefill | 原生每次生成结束回传的 stats JSON |
+| 推理 | 解码速度历史 | 最近 20 次生成的柱状趋势 |
+| 设备 | 机型、系统、SDK/ABI、屏幕分辨率与 DPI | `deviceInfo` + `display` |
+| 存储 | 模型数量、模型总占用、逐个模型的参数量/来源/体积 | `manifest.json`，当前装载模型带绿点 |
+| 下载 | 进行中任务的文件阶段、已下载/总量、百分比 | 下载服务实时字段 |
+| 下载 | 最近一次任务的文件数、落盘字节、耗时、平均速度、失败原因 | 成功或失败都会留档 |
+| 构建 | versionName / versionCode / bundleName / 采样时间 | `bundleManager` |
+
+看板计数只存在于当前进程：应用重启或覆盖安装后归零，历史峰值也随之重置。
+
 ## 安装（侧载）
 
 > 鸿蒙应用没有 Android 那种“任意 apk 装了就完事”的自由度：官方明确「暂不支持侧载（直接安装包体）」，安装必须带合法签名。下面两条路都能用，按你的情况选。
 
 **方式一：直接装已签名包（推荐先试）**
 
-1. 在 [Releases v1.2.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.2.0) 下载 `LocAI-1.2.0-signed.hap`，用 `SHA256SUMS.txt` 核对校验值；也可以直接用仓库 `dist/` 里的同名文件；
+1. 在 [Releases v1.3.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.3.0) 下载 `LocAI-1.3.0-signed.hap`，用 `SHA256SUMS.txt` 核对校验值；也可以直接用仓库 `dist/` 里的同名文件；
 2. 手机开启「开发者模式」与「USB 调试」，用数据线连电脑、允许调试授权；把 HAP 传到手机后在文件管理里点开安装，或电脑装好 DevEco Studio（自带 `hdc`）执行：
 
 ```powershell
 hdc list targets
-hdc install -r LocAI-1.2.0-signed.hap
+hdc install -r LocAI-1.3.0-signed.hap
 hdc shell aa start -a EntryAbility -b com.henry.local
 ```
 
-v1.2.0 的 signed 包用作者调试证书签名（Profile 已写入作者的设备 UDID），**只对作者本人已注册的设备有效**；其他设备请下载 `LocAI-1.2.0-unsigned.hap`，按方式二用你自己的调试证书签名后安装。
+v1.3.0 的 signed 包用作者调试证书签名（Profile 已写入作者的设备 UDID），**只对作者本人已注册的设备有效**；其他设备请下载 `LocAI-1.3.0-unsigned.hap`，按方式二用你自己的调试证书签名后安装。
 
 **方式二：自己签名（最稳）**
 
@@ -79,7 +103,7 @@ v1.2.0 的 signed 包用作者调试证书签名（Profile 已写入作者的设
 2. `File → Project Structure → Signing Configs` 勾选 **Automatically generate signature**，登录你的华为开发者账号（需实名）；
 3. 连接手机，点 **Run 'entry'**，DevEco 会用你的调试证书重签并直接装上。
 
-调试签名会写入你设备的 UDID，**只对你自己注册过的设备有效**，不要把它当成可分发的安装包。仓库里的 `dist/LocAI-1.2.0-unsigned.hap` 供你自己签名使用。
+调试签名会写入你设备的 UDID，**只对你自己注册过的设备有效**，不要把它当成可分发的安装包。仓库里的 `dist/LocAI-1.3.0-unsigned.hap` 供你自己签名使用。
 
 ## 从源码构建
 
@@ -115,8 +139,9 @@ locai_github/
 │   │   ├── service/
 │   │   │   ├── ModelDownloadService.ets    # 在线拉取 / 本地导入 / 清单 / 删除
 │   │   │   ├── MnnChatService.ets          # 推理调度与流式解析
+│   │   │   ├── DiagnosticsService.ets      # 看板采样：引擎/内存/设备/存储
 │   │   │   └── SessionService.ets          # 会话持久化
-│   │   ├── components/                     # 气泡、输入栏、Markdown、CoT 卡片等
+│   │   ├── components/                     # 气泡、输入栏、Markdown、CoT、监控看板等
 │   │   └── pages/
 │   │       ├── ChatPage.ets                # 对话主界面
 │   │       ├── ModelManagerPage.ets        # 模型管理（含在线模型库入口）
@@ -131,7 +156,7 @@ locai_github/
 
 - 仅申请 `ohos.permission.INTERNET`，用途是**在线拉取模型**；对话、会话记录、参数配置全部留在应用沙箱，不上传任何内容。
 - 模型下载结束后可断网使用；卸载应用时系统会一并清除模型与对话记录。
-- 回复会带「内容由 AI 生成」标识，并写入隐式水印用于溯源；内容可能存在误差，不构成专业意见。
+- 回复正文不附加「内容由 AI 生成」标记，复制到的也只是正文本身；内容可能存在误差，不构成专业意见。
 
 ## 已知限制
 
@@ -147,6 +172,13 @@ locai_github/
 - 模型权重版权归各模型原作者，下载即表示你同意对应仓库的许可条款（魔搭 `MNN` 组织仓库均为公开模型）。
 
 ## 更新日志
+
+**1.3.0（2026-12-13）**
+
+- 新增开发者监控看板：每秒采样，覆盖引擎装载与配置、推理遥测、内存、设备/ABI、模型占用与下载链路，失败原因也会留档。
+- 设置页删除「AI 内容标识」分组（显式标识、隐式标识、复制与分享三张卡片）。
+- 去掉回复下方的「内容由 AI 生成」文案、输入框下方常驻提示，以及复制时追加的「（内容由 AI 生成）」前缀；复制内容只保留正文。
+- 引擎侧新增装载耗时、装载次数、累计 Token/Prefill、历史峰值内存等进程内计数，供看板读取。
 
 **1.2.0（2026-12-13）**
 

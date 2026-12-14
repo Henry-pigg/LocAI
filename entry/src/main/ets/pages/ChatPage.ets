@@ -7,6 +7,7 @@ import { ChatHeader } from '../components/ChatHeader';
 import { MessageBubble } from '../components/MessageBubble';
 import { QuickPrompts } from '../components/QuickPrompts';
 import { ChatInputBar } from '../components/ChatInputBar';
+import { DeveloperDashboardView } from '../components/DeveloperDashboardView';
 import { WatermarkService } from '../service/WatermarkService';
 import { ModelSettingsService } from '../service/ModelSettingsService';
 import promptAction from '@ohos.promptAction';
@@ -23,6 +24,7 @@ export struct ChatPage {
   @State isModelLoaded: boolean = MnnChatService.getInstance().isModelLoaded();
   @State isDemoMode: boolean = MnnChatService.getInstance().isDemoMode();
   @State showHistory: boolean = false;
+  @State showDashboard: boolean = false;
   @State sessions: ChatSession[] = [];
   @State activeSessionId: string = '';
   // 引擎装载/卸载时由 MnnChatService 广播版本号：切 Tab 不会重建页面，
@@ -521,6 +523,9 @@ export struct ChatPage {
       },
       onNewChat: () => {
         this.handleNewChat();
+      },
+      onOpenMonitor: () => {
+        this.showDashboard = true;
       }
     })
     }
@@ -587,14 +592,6 @@ export struct ChatPage {
               }
             })
 
-            // 交互界面显式标识：按《人工智能生成合成内容标识办法》第四条，
-            // 在交互场景界面底部持续显示含“AI”“生成”要素的提示文字。
-            Text('本应用对话内容由 AI 生成，仅供参考')
-              .fontSize(12)
-              .fontColor('#8A8F96')
-              .width('100%')
-              .textAlign(TextAlign.Center)
-              .padding({ top: 4, bottom: 6 })
           }
           .width('100%')
           // 键盘弹出时只抬这一块，页面与页签栏原地不动
@@ -614,6 +611,14 @@ export struct ChatPage {
 
       if (this.showHistory) {
         this.HistoryPanel()
+      }
+
+      if (this.showDashboard) {
+        DeveloperDashboardView({
+          onBack: () => {
+            this.showDashboard = false;
+          }
+        })
       }
     }
     .width('100%')

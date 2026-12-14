@@ -73,7 +73,7 @@ export struct PrivacyConsentPage {
             this.FactRow('本应用为纯本地离线应用，对话推理全部在你的设备本机完成，不依赖网络，也不向任何服务器传输数据。')
             this.FactRow('不收集姓名、账号、设备标识符、位置信息、通讯录、相册、麦克风等个人信息，未集成统计、广告、推送等第三方 SDK。')
             this.FactRow('对话记录、模型文件与参数配置仅保存在应用私有目录，卸载应用时由系统一并清除。')
-            this.FactRow('模型生成的回复会标注「内容由 AI 生成」，内容可能存在误差，不构成专业意见。')
+            this.FactRow('模型生成的内容可能存在误差，不构成专业意见。')
           }
           .width('100%')
           .padding(Constants.SPACE_L)

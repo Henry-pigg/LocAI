@@ -64,6 +64,22 @@ export interface DownloadOutcome {
   error: string;
 }
 
+/** 一次在线下载的工程统计，供开发者看板展示 */
+export interface DownloadStat {
+  name: string;
+  repo: string;
+  source: DownloadSource;
+  /** 已落盘字节数 */
+  bytes: number;
+  /** 计划文件数 */
+  files: number;
+  /** 耗时（ms） */
+  durationMs: number;
+  ok: boolean;
+  error: string;
+  at: number;
+}
+
 interface ModelscopeFile {
   Path?: string;
   Size?: number;
@@ -99,6 +115,18 @@ export class ModelDownloadService {
   private initialized: boolean = false;
   /** 最近一次失败原因，给上层直接展示 */
   private lastError: string = '';
+
+  // ------------------------------------------------------------------
+  // 下载运行时指标（看板读取）
+  // ------------------------------------------------------------------
+  public activeDownloadName: string = '';
+  public activeDownloadRepo: string = '';
+  public activeDownloadSource: DownloadSource = 'modelscope';
+  public activeDownloadBytes: number = 0;
+  public activeDownloadTotal: number = 0;
+  public activeDownloadStage: string = '';
+  /** 最近一次结束（成功或失败）的下载统计 */
+  public lastDownload: DownloadStat | undefined = undefined;
 
   public static getInstance(): ModelDownloadService {
     if (!ModelDownloadService.instance) {
@@ -342,36 +370,56 @@ export class ModelDownloadService {
     onProgress: (receivedBytes: number, totalBytes: number) => void,
     onStage?: (text: string) => void): Promise<DownloadOutcome> {
     const totalBytes: number = plan.totalBytes;
+    const startedAt: number = Date.now();
     const tmpDir: string = `${this.baseDir}/.online_${id}`;
+    this.activeDownloadName = name;
+    this.activeDownloadRepo = repo;
+    this.activeDownloadSource = plan.ref.source;
+    this.activeDownloadBytes = 0;
+    this.activeDownloadTotal = totalBytes;
+    this.activeDownloadStage = '准备下载…';
+    const report = (received: number, total: number): void => {
+      this.activeDownloadBytes = received;
+      this.activeDownloadTotal = total;
+      onProgress(received, total);
+    };
+    const stage = (text: string): void => {
+      this.activeDownloadStage = text;
+      if (onStage) {
+        onStage(text);
+      }
+    };
     this.removeDirRecursive(tmpDir);
     try {
       fs.mkdirSync(tmpDir);
     } catch (err) {
       Logger.error(`create temp dir failed: ${this.errText(err)}`);
+      this.recordDownloadStat(name, repo, plan.ref.source, 0, plan.files.length, startedAt, false,
+        '创建下载目录失败，检查手机存储空间');
       return { record: null, error: '创建下载目录失败，检查手机存储空间' };
     }
 
     let finishedBytes: number = 0;
     for (let i = 0; i < plan.files.length; i++) {
       const entry: RepoFileEntry = plan.files[i];
-      if (onStage) {
-        onStage(`下载 ${entry.path}（${i + 1}/${plan.files.length}）`);
-      }
+      stage(`下载 ${entry.path}（${i + 1}/${plan.files.length}）`);
       const url: string = buildModelFileUrl(plan.ref.source, plan.ref.repo, entry.path);
       const dest: string = `${tmpDir}/${entry.path}`;
       const baseBytes: number = finishedBytes;
       try {
         await this.downloadFile(url, dest, entry.sizeBytes, (received: number) => {
-          onProgress(baseBytes + received, totalBytes);
+          report(baseBytes + received, totalBytes);
         });
       } catch (err) {
         const msg: string = this.errText(err);
         Logger.error(`online download aborted at ${entry.path} (${repo}): ${msg}`);
         this.removeDirRecursive(tmpDir);
+        this.recordDownloadStat(name, repo, plan.ref.source, finishedBytes, plan.files.length, startedAt,
+          false, `下载 ${entry.path} 失败：${msg}`);
         return { record: null, error: `下载 ${entry.path} 失败：${msg}` };
       }
       finishedBytes += this.fileSize(dest);
-      onProgress(finishedBytes, totalBytes);
+      report(finishedBytes, totalBytes);
     }
 
     const destDir: string = `${this.baseDir}/${id}`;
@@ -383,6 +431,8 @@ export class ModelDownloadService {
     } catch (err) {
       Logger.error(`move downloaded model failed: ${this.errText(err)}`);
       this.removeDirRecursive(tmpDir);
+      this.recordDownloadStat(name, repo, plan.ref.source, finishedBytes, plan.files.length, startedAt,
+        false, '下载完成但落盘失败，检查手机存储空间');
       return { record: null, error: '下载完成但落盘失败，检查手机存储空间' };
     }
 
@@ -400,8 +450,28 @@ export class ModelDownloadService {
       createdAt: Date.now()
     };
     this.upsertRecord(record);
+    this.recordDownloadStat(name, repo, plan.ref.source, finishedBytes, plan.files.length, startedAt,
+      true, '');
     Logger.info(`Online model ready: ${record.name} -> ${destDir} (${sizeMB} MB)`);
     return { record: record, error: '' };
+  }
+
+  /** 结束一次下载：清空实时进度并留下工程统计 */
+  private recordDownloadStat(name: string, repo: string, source: DownloadSource, bytes: number, files: number,
+    startedAt: number, ok: boolean, error: string): void {
+    this.activeDownloadName = '';
+    this.activeDownloadStage = '';
+    this.lastDownload = {
+      name: name,
+      repo: repo,
+      source: source,
+      bytes: bytes,
+      files: files,
+      durationMs: Math.max(0, Date.now() - startedAt),
+      ok: ok,
+      error: error,
+      at: Date.now()
+    };
   }
 
   /** 单文件下载：最多重试 3 次，最终按清单大小校验 */

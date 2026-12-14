@@ -245,27 +245,6 @@ export struct SettingsPage {
         }
 
         ListItem() {
-          this.SectionHeader('AI 内容标识')
-        }
-
-        ListItem() {
-          Column() {
-            this.InfoRow('显式标识',
-              '每条回复下方标注「内容由 AI 生成」，输入框下方常驻同一提示。')
-            this.CardDivider()
-            this.InfoRow('隐式标识',
-              '回复末尾嵌入不易察觉的 AIGC 标识，并在本机留存溯源记录。')
-            this.CardDivider()
-            this.InfoRow('复制与分享',
-              '复制出的文字会自动带上「内容由 AI 生成」标记。')
-          }
-          .width('100%')
-          .backgroundColor(Constants.COLOR_CARD_BG)
-          .borderRadius(16)
-          .clip(true)
-        }
-
-        ListItem() {
           this.SectionHeader('模型')
         }
 

@@ -48,20 +48,13 @@ export struct MessageBubble {
 
           if (!this.message.isGenerating && this.message.content) {
             Row({ space: 14 }) {
-              // 生成式 AI 显式标识：每条回复常驻；字号/颜色按“清晰可辨”要求加深
-              Text('内容由 AI 生成')
-                .fontSize(Constants.FONT_BADGE + 1)
-                .fontColor('#6B7078')
-
               Text('复制')
                 .fontSize(Constants.FONT_BADGE)
                 .fontColor(Constants.COLOR_TEXT_TERTIARY)
                 .onClick(() => {
-                  // 复制属于“复制功能”场景：剥掉文末的隐式水印（避免看不见的字符），
-                  // 同时按办法第四条要求，在文本起始位置补上可见的“AI 生成”标识。
+                  // 复制时剥掉文末的隐式水印字符，正文原样进剪贴板，不再附加任何标识前缀
                   const plain: string = WatermarkService.getInstance().strip(this.message.content);
-                  const withLabel: string = `（内容由 AI 生成）\n${plain}`;
-                  const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, withLabel);
+                  const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, plain);
                   pasteboard.getSystemPasteboard().setData(data).then(() => {
                     promptAction.showToast({ message: '已复制到剪贴板' });
                   }).catch((err: Error) => {
