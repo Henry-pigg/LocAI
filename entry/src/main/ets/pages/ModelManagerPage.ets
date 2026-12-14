@@ -99,10 +99,6 @@ export struct ModelManagerPage {
       promptAction.showToast({ message: '找不到该模型记录' });
       return;
     }
-    if (record.isPreset === true) {
-      promptAction.showToast({ message: '内置模型不可删除' });
-      return;
-    }
     const ui: UIContext = this.getUIContext();
     ui.showAlertDialog({
       title: '删除本地模型',

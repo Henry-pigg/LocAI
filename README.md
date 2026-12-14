@@ -5,9 +5,9 @@
 LocAI 把大模型完整跑在手机本地：装载模型后全程离线推理，对话内容不出设备。这个仓库是 **LocAI 社区版（GitHub 分发版）**，与华为应用市场版本的区别是：应用市场版为了过审不联网、模型只能本地导入；社区版恢复了**在线拉取模型**，打开应用即可从魔搭 ModelScope 直接拉一个 MNN 模型下来对话。
 
 - 包名：`com.henry.local`
-- 版本：`1.4.0`（versionCode 1000005）
+- 版本：`1.4.1`（versionCode 1000006）
 - 目标 SDK：HarmonyOS API 26，向下兼容 HarmonyOS 6.0.0（API 20）
-- 安装包：[Releases v1.4.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.4.0) → `LocAI-1.4.0-signed.hap`（约 7.7 MB，不含模型；模型按需拉取）
+- 安装包：[Releases v1.4.1](https://github.com/Henry-pigg/LocAI/releases/tag/v1.4.1) → `LocAI-1.4.1-unsigned.hap`（约 7.7 MB，不含模型；需自行签名后侧载）
 
 ---
 
@@ -85,26 +85,17 @@ owner/name            # 不带域名时默认按魔搭解析
 
 > 鸿蒙应用没有 Android 那种“任意 apk 装了就完事”的自由度：官方明确「暂不支持侧载（直接安装包体）」，安装必须带合法签名。下面两条路都能用，按你的情况选。
 
-**方式一：直接装已签名包（推荐先试）**
+**方式一：下载未签名包，自己签一次（推荐）**
 
-1. 在 [Releases v1.4.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.4.0) 下载 `LocAI-1.4.0-signed.hap`，用 `SHA256SUMS.txt` 核对校验值；也可以直接用仓库 `dist/` 里的同名文件；
-2. 手机开启「开发者模式」与「USB 调试」，用数据线连电脑、允许调试授权；把 HAP 传到手机后在文件管理里点开安装，或电脑装好 DevEco Studio（自带 `hdc`）执行：
+> 仓库**不再提供已签名 HAP**：调试签名的 Profile 会写进开发者身份和测试设备 UDID，公开发布等于泄露隐私。
 
-```powershell
-hdc list targets
-hdc install -r LocAI-1.4.0-signed.hap
-hdc shell aa start -a EntryAbility -b com.henry.local
-```
+1. 在 [Releases v1.4.1](https://github.com/Henry-pigg/LocAI/releases/tag/v1.4.1) 下载 `LocAI-1.4.1-unsigned.hap`，用 `SHA256SUMS.txt` 核对校验值；
+2. 用 DevEco Studio 打开本仓库工程，`File → Project Structure → Signing Configs` 勾选 **Automatically generate signature**，登录你自己的华为开发者账号；
+3. 连接手机，点 **Run 'entry'**，DevEco 会用你的调试证书签名并直接安装；也可以先 `Build → Build Hap(s)`，再用 `hdc install -r` 安装签名后的包。
 
-v1.4.0 的 signed 包用作者调试证书签名（Profile 已写入作者的设备 UDID），**只对作者本人已注册的设备有效**；其他设备请下载 `LocAI-1.4.0-unsigned.hap`，按方式二用你自己的调试证书签名后安装。
+**方式二：命令行签名**
 
-**方式二：自己签名（最稳）**
-
-1. 用 DevEco Studio 打开本仓库工程；
-2. `File → Project Structure → Signing Configs` 勾选 **Automatically generate signature**，登录你的华为开发者账号（需实名）；
-3. 连接手机，点 **Run 'entry'**，DevEco 会用你的调试证书重签并直接装上。
-
-调试签名会写入你设备的 UDID，**只对你自己注册过的设备有效**，不要把它当成可分发的安装包。仓库里的 `dist/LocAI-1.4.0-unsigned.hap` 供你自己签名使用。
+如果你已经有自己的调试证书，用 SDK 里的 `hap-sign-tool.jar` 对 `LocAI-1.4.1-unsigned.hap` 签名后，`hdc install -r` 安装即可。签名材料（`.p12/.cer/.p7b`）只放本地，不要提交到仓库。
 
 ## 从源码构建
 
@@ -173,6 +164,12 @@ locai_github/
 - 模型权重版权归各模型原作者，下载即表示你同意对应仓库的许可条款（魔搭 `MNN` 组织仓库均为公开模型）。
 
 ## 更新日志
+
+**1.4.1（2026-12-14）**
+
+- 下线旧版随包内置的 Pocket 0.3B 演示模型：升级后首次启动会删除其目录与清单记录，模型列表只剩用户自己下载/导入的模型。
+- 模型管理页不再把留存的内置模型标为「不可删除」，任何本地模型都可以直接删除。
+- **安全整改**：仓库与 Release 下架所有调试签名 HAP。调试 Profile 包含开发者实名、开发者 ID 与测试设备 UDID，公开分发会泄露隐私；从现在起只发布 unsigned 包，由使用者用自己的证书签名。
 
 **1.4.0（2026-12-13）**
 

@@ -145,6 +145,8 @@ export class ModelDownloadService {
       if (!fs.accessSync(this.baseDir)) {
         fs.mkdirSync(this.baseDir);
       }
+      // 旧版本随包内置的 Pocket 0.3B 已下线：升级时连目录带清单一起清掉
+      this.purgeLegacyPreset();
       this.initialized = true;
       Logger.info(`Local model store ready: ${this.baseDir}`);
     } catch (err) {
@@ -866,12 +868,34 @@ export class ModelDownloadService {
     }
   }
 
+  /** 删除旧版内置演示模型：这些记录只可能来自旧安装包，新版本不再生成 */
+  private purgeLegacyPreset(): void {
+    const records: DownloadedModelRecord[] = this.loadManifest();
+    let dirty: boolean = false;
+    const keep: DownloadedModelRecord[] = [];
+    for (let i = 0; i < records.length; i++) {
+      const r: DownloadedModelRecord = records[i];
+      if (r.isPreset === true) {
+        try {
+          if (r.dir !== '' && fs.accessSync(r.dir)) {
+            this.removeDirRecursive(r.dir);
+          }
+        } catch (err) {
+          Logger.warn(`Remove legacy preset failed: ${JSON.stringify(err)}`);
+        }
+        dirty = true;
+      } else {
+        keep.push(r);
+      }
+    }
+    if (dirty) {
+      this.writeManifest(keep);
+      Logger.info('Legacy preset model purged');
+    }
+  }
+
   /** 删除本地模型：先删目录，再从清单里移除 */
   public deleteModel(record: DownloadedModelRecord): boolean {
-    if (record.isPreset === true) {
-      Logger.warn('Preset model is read-only and cannot be deleted.');
-      return false;
-    }
     let removed: boolean = true;
     try {
       if (record.dir !== '' && fs.accessSync(record.dir)) {
