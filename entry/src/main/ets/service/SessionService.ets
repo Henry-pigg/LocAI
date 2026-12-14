@@ -1,5 +1,5 @@
 import fs from '@ohos.file.fs';
-import { ChatMessage, MessageRole } from '../model/ChatModel';
+import { ChatAttachment, ChatMessage, MessageRole } from '../model/ChatModel';
 import { Logger } from '../common/Logger';
 
 /** 一次完整对话 */
@@ -22,6 +22,9 @@ interface StoredMessage {
   content: string;
   thinking: string;
   time: number;
+  /** 旧会话没有这两项，读取时按默认值补齐 */
+  thinkingEnabled?: boolean;
+  attachments?: ChatAttachment[];
 }
 
 interface StoredSession {
@@ -198,6 +201,8 @@ export class SessionService {
           const msg: ChatMessage = new ChatMessage(m.role as MessageRole, m.content);
           msg.thinkingContent = m.thinking;
           msg.timestamp = m.time;
+          msg.thinkingEnabled = m.thinkingEnabled === undefined ? true : m.thinkingEnabled;
+          msg.attachments = m.attachments === undefined ? [] : m.attachments;
           msgs.push(msg);
         }
         result.push(new ChatSession(s.id, s.title, s.updatedAt, msgs));
@@ -220,7 +225,14 @@ export class SessionService {
         const msgs: StoredMessage[] = [];
         for (let k = 0; k < s.messages.length; k++) {
           const m: ChatMessage = s.messages[k];
-          msgs.push({ role: m.role, content: m.content, thinking: m.thinkingContent, time: m.timestamp });
+          msgs.push({
+            role: m.role,
+            content: m.content,
+            thinking: m.thinkingContent,
+            time: m.timestamp,
+            thinkingEnabled: m.thinkingEnabled,
+            attachments: m.attachments
+          });
         }
         stored.push({ id: s.id, title: s.title, updatedAt: s.updatedAt, messages: msgs });
       }

@@ -1,5 +1,5 @@
 import { Constants } from '../common/Constants';
-import { ChatMessage } from '../model/ChatModel';
+import { ChatAttachment, ChatMessage } from '../model/ChatModel';
 import { ModelInfo } from '../model/ModelConfig';
 import { MnnChatService } from '../service/MnnChatService';
 import { ChatSession, SessionService } from '../service/SessionService';
@@ -12,6 +12,9 @@ import { WatermarkService } from '../service/WatermarkService';
 import { ModelSettingsService } from '../service/ModelSettingsService';
 import promptAction from '@ohos.promptAction';
 import common from '@ohos.app.ability.common';
+import fs from '@ohos.file.fs';
+import util from '@ohos.util';
+import { picker } from '@kit.CoreFileKit';
 import { LengthMetrics, UIContext } from '@kit.ArkUI';
 import { Immersive } from '../common/Immersive';
 
@@ -19,6 +22,8 @@ import { Immersive } from '../common/Immersive';
 export struct ChatPage {
   @State messageList: ChatMessage[] = [];
   @State inputText: string = '';
+  @State attachments: ChatAttachment[] = [];
+  @State thinkingEnabled: boolean = true;
   @State isGenerating: boolean = false;
   @State currentModel: ModelInfo = MnnChatService.getInstance().getCurrentModel();
   @State isModelLoaded: boolean = MnnChatService.getInstance().isModelLoaded();
@@ -68,6 +73,7 @@ export struct ChatPage {
     } catch (e) {
       // 拿不到上下文时水印仍会打，只是不落清单
     }
+    this.thinkingEnabled = AppStorage.get<boolean>('thinkingEnabled') ?? true;
     MnnChatService.getInstance().ensureActiveModel();
     this.refreshEngineState();
     // 通过 aa start --ps bench 1 触发的自动化基准，用于不接触界面地对比线程数
@@ -186,7 +192,106 @@ export struct ChatPage {
     }, 60);
   }
 
-  private handleSendMessage(query: string) {
+  private fileNameFromUri(uri: string): string {
+    const segs: string[] = uri.split('/');
+    const raw: string = segs.length > 0 ? segs[segs.length - 1] : uri;
+    try {
+      return decodeURIComponent(raw);
+    } catch (err) {
+      return raw;
+    }
+  }
+
+  /** 选择文本类附件：读进内存后只把文件名留在界面，正文拼进 prompt */
+  private async pickAttachments(): Promise<void> {
+    if (this.attachments.length >= 3) {
+      promptAction.showToast({ message: '最多添加 3 个附件' });
+      return;
+    }
+    try {
+      const context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext;
+      const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(context);
+      const options: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
+      options.maxSelectNumber = 3 - this.attachments.length;
+      options.fileSuffixFilters = ['.txt', '.md', '.json', '.csv', '.log', '.py', '.ets',
+        '.js', '.ts', '.html', '.xml', '.yaml', '.yml'];
+      const uris: string[] = await docPicker.select(options);
+      let added: number = 0;
+      for (let i = 0; i < uris.length; i++) {
+        if (this.attachments.length >= 3) {
+          break;
+        }
+        const uri: string = uris[i];
+        const name: string = this.fileNameFromUri(uri);
+        if (this.attachments.some((f: ChatAttachment) => f.name === name)) {
+          continue;
+        }
+        let size: number = 0;
+        try {
+          size = fs.statSync(uri).size;
+        } catch (err) {
+          size = 0;
+        }
+        let text: string = '';
+        try {
+          text = fs.readTextSync(uri);
+        } catch (err) {
+          // 部分 picker URI 不支持直接 readTextSync，退回 open + read
+          try {
+            const file = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+            try {
+              const len: number = size > 0 ? Math.min(size, 24576) : 8192;
+              const buffer: ArrayBuffer = new ArrayBuffer(len);
+              const read: number = fs.readSync(file.fd, buffer);
+              text = util.TextDecoder.create('utf-8')
+                .decodeToString(new Uint8Array(buffer.slice(0, read)));
+            } finally {
+              fs.closeSync(file);
+            }
+          } catch (err2) {
+            continue;
+          }
+        }
+        text = text.trim();
+        if (text.length === 0) {
+          continue;
+        }
+        if (text.length > 6000) {
+          text = text.substring(0, 6000) + '\n…（附件已截断）';
+        }
+        this.attachments.push({
+          name: name,
+          sizeBytes: size > 0 ? size : text.length,
+          text: text
+        });
+        added++;
+      }
+      if (added === 0 && uris.length > 0) {
+        promptAction.showToast({ message: '没有可读取的文本附件' });
+      }
+    } catch (err) {
+      promptAction.showToast({ message: '选择附件失败，请重试' });
+    }
+  }
+
+  private supportsThinking(): boolean {
+    return this.currentModel.name.toLowerCase().indexOf('qwen3') !== -1;
+  }
+
+  /** 把附件正文与思考开关拼成真正送给模型的 prompt */
+  private buildPrompt(query: string, files: ChatAttachment[]): string {
+    let prompt: string = query;
+    for (let i = 0; i < files.length; i++) {
+      prompt += `\n\n【附件：${files[i].name}】\n${files[i].text}`;
+    }
+    // Qwen3 系列用 /no_think 软开关关闭思考；开启时保持模型默认行为
+    if (!this.thinkingEnabled && this.supportsThinking()) {
+      prompt += '\n/no_think';
+    }
+    return prompt;
+  }
+
+  private handleSendMessage(query: string, reuse?: ChatAttachment[]) {
     if (!query || this.isGenerating) {
       return;
     }
@@ -195,15 +300,23 @@ export struct ChatPage {
       return;
     }
 
+    const files: ChatAttachment[] = reuse === undefined ? this.attachments.slice() : reuse;
+    const prompt: string = this.buildPrompt(query, files);
+
     const userMsg = new ChatMessage('user', query);
+    userMsg.attachments = files;
+    userMsg.thinkingEnabled = this.thinkingEnabled;
     this.messageList.push(userMsg);
     SessionService.getInstance().addMessage(userMsg);
 
     const assistantMsg = new ChatMessage('assistant', '');
     assistantMsg.isGenerating = true;
+    assistantMsg.thinkingEnabled = this.thinkingEnabled;
     this.messageList.push(assistantMsg);
     SessionService.getInstance().addMessage(assistantMsg);
 
+    this.inputText = '';
+    this.attachments = [];
     this.isGenerating = true;
     this.scrollToBottom();
 
@@ -212,7 +325,7 @@ export struct ChatPage {
     MnnChatService.getInstance().setSystemPrompt(settings.systemPrompt);
 
     MnnChatService.getInstance().startGenerate(
-      query,
+      prompt,
       assistantMsg,
       {
         onToken: (token: string, fullContent: string, thinkingContent: string) => {
@@ -549,11 +662,12 @@ export struct ChatPage {
                 ListItem() {
                   MessageBubble({
                     message: msg,
+                    showThinking: this.thinkingEnabled,
                     onRegenerate: () => {
                       if (this.messageList.length >= 2) {
                         const lastUserMsg = this.messageList[this.messageList.length - 2];
                         if (lastUserMsg.role === 'user') {
-                          this.handleSendMessage(lastUserMsg.content);
+                          this.handleSendMessage(lastUserMsg.content, lastUserMsg.attachments);
                         }
                       }
                     }
@@ -583,12 +697,25 @@ export struct ChatPage {
           Column() {
             ChatInputBar({
               inputText: $inputText,
+              attachments: $attachments,
               isGenerating: this.isGenerating,
+              thinkingEnabled: this.thinkingEnabled,
               onSend: (text: string) => {
                 this.handleSendMessage(text);
               },
               onStop: () => {
                 this.handleStopGenerate();
+              },
+              onAttachFile: () => {
+                this.pickAttachments();
+              },
+              onRemoveAttachment: (index: number) => {
+                this.attachments.splice(index, 1);
+                this.attachments = this.attachments.slice();
+              },
+              onToggleThinking: () => {
+                this.thinkingEnabled = !this.thinkingEnabled;
+                AppStorage.setOrCreate<boolean>('thinkingEnabled', this.thinkingEnabled);
               }
             })
 

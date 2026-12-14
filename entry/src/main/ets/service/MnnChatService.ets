@@ -16,6 +16,11 @@ export interface StreamListener {
   onError: (errorMsg: string) => void;
 }
 
+interface SplitResult {
+  content: string;
+  thinking: string;
+}
+
 export class MnnChatService {
   private static instance: MnnChatService;
   private currentModel: ModelInfo = MnnChatService.placeholderModel();
@@ -661,6 +666,64 @@ export class MnnChatService {
     }
   }
 
+  /**
+   * 把累计输出切成正式回答与思考过程。
+   * 同时兼容 Qwen3 的  thinking/<｜end▁of▁thinking｜>、DeepSeek 的 <think>/</think> 等常见标签，
+   * 并暂存末尾可能还没吐完的半个标签，避免界面上闪出 "<thi"。
+   */
+  private splitThinking(raw: string): SplitResult {
+    const opens: string[] = ['<think>', '<thinking>', '<reasoning>', '<thought>'];
+    const closes: string[] = ['</think>', '</thinking>', '</reasoning>', '</thought>'];
+    let hold: number = 0;
+    for (let k = 1; k < Math.min(12, raw.length); k++) {
+      const suffix: string = raw.substring(raw.length - k);
+      for (let i = 0; i < opens.length; i++) {
+        if (opens[i].startsWith(suffix) && suffix.length < opens[i].length) {
+          hold = Math.max(hold, k);
+        }
+        if (closes[i].startsWith(suffix) && suffix.length < closes[i].length) {
+          hold = Math.max(hold, k);
+        }
+      }
+    }
+    const text: string = hold > 0 ? raw.substring(0, raw.length - hold) : raw;
+    let openStart: number = -1;
+    let openTag: string = '';
+    for (let i = 0; i < opens.length; i++) {
+      const idx: number = text.indexOf(opens[i]);
+      if (idx !== -1 && (openStart === -1 || idx < openStart)) {
+        openStart = idx;
+        openTag = opens[i];
+      }
+    }
+    if (openStart === -1) {
+      let plain: string = text;
+      for (let i = 0; i < closes.length; i++) {
+        plain = plain.split(closes[i]).join('');
+      }
+      return { content: plain, thinking: '' };
+    }
+    let closeStart: number = -1;
+    let closeTag: string = '';
+    for (let i = 0; i < closes.length; i++) {
+      const idx: number = text.indexOf(closes[i], openStart + openTag.length);
+      if (idx !== -1 && (closeStart === -1 || idx < closeStart)) {
+        closeStart = idx;
+        closeTag = closes[i];
+      }
+    }
+    if (closeStart === -1) {
+      return {
+        content: text.substring(0, openStart),
+        thinking: text.substring(openStart + openTag.length)
+      };
+    }
+    return {
+      content: text.substring(0, openStart) + text.substring(closeStart + closeTag.length),
+      thinking: text.substring(openStart + openTag.length, closeStart)
+    };
+  }
+
   public startGenerate(
     prompt: string,
     targetMessage: ChatMessage,
@@ -702,9 +765,9 @@ export class MnnChatService {
       contents.push(prompt);
     }
 
-    let inThinkTag: boolean = false;
     let accumulatedContent: string = '';
     let accumulatedThinking: string = '';
+    let rawOutput: string = '';
     let tokenCount: number = 0;
 
     const onNativeToken = (token: string): void => {
@@ -717,24 +780,11 @@ export class MnnChatService {
       if (cleanToken.length === 0) {
         return;
       }
-      // Check for <think> and </think> delimiters
-      if (cleanToken.indexOf('<think>') !== -1) {
-        inThinkTag = true;
-        const parts: string[] = cleanToken.split('<think>');
-        accumulatedContent += parts[0];
-        accumulatedThinking += parts[1] || '';
-      } else if (cleanToken.indexOf('</think>') !== -1) {
-        inThinkTag = false;
-        const parts: string[] = cleanToken.split('</think>');
-        accumulatedThinking += parts[0];
-        accumulatedContent += parts[1] || '';
-      } else {
-        if (inThinkTag) {
-          accumulatedThinking += cleanToken;
-        } else {
-          accumulatedContent += cleanToken;
-        }
-      }
+      // 以累计原文重新切分，标签被拆到两个 token 里也能正确识别
+      rawOutput += cleanToken;
+      const split: SplitResult = this.splitThinking(rawOutput);
+      accumulatedContent = split.content;
+      accumulatedThinking = split.thinking;
 
       targetMessage.content = accumulatedContent;
       targetMessage.thinkingContent = accumulatedThinking;

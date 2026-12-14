@@ -2,9 +2,19 @@ import { Constants } from '../common/Constants';
 
 @Component
 export struct ThinkingCard {
-  @Prop thinkingText: string = '';
-  @Prop isGenerating: boolean = false;
+  @Prop @Watch('onGeneratingChanged') thinkingText: string = '';
+  @Prop @Watch('onGeneratingChanged') isGenerating: boolean = false;
   @State isExpanded: boolean = true;
+  /** 用户手动点过之后就不再自动折叠 */
+  private touched: boolean = false;
+
+  private onGeneratingChanged(): void {
+    if (!this.isGenerating && !this.touched) {
+      animateTo({ duration: 220, curve: Constants.CURVE_STANDARD }, () => {
+        this.isExpanded = false;
+      });
+    }
+  }
 
   build() {
     Column() {
@@ -34,6 +44,7 @@ export struct ThinkingCard {
             .fontColor(Constants.COLOR_TEXT_TERTIARY)
         }
         .onClick(() => {
+          this.touched = true;
           animateTo({ duration: 200, curve: Constants.CURVE_STANDARD }, () => {
             this.isExpanded = !this.isExpanded;
           });
@@ -51,6 +62,7 @@ export struct ThinkingCard {
           .fontSize(Constants.FONT_CAPTION)
           .fontColor(Constants.COLOR_TEXT_SECONDARY)
           .lineHeight(19)
+          .copyOption(CopyOptions.LocalDevice)
           .padding({ left: 12, right: 12, top: 8, bottom: 10 })
           .width('100%')
       }

@@ -5,9 +5,9 @@
 LocAI 把大模型完整跑在手机本地：装载模型后全程离线推理，对话内容不出设备。这个仓库是 **LocAI 社区版（GitHub 分发版）**，与华为应用市场版本的区别是：应用市场版为了过审不联网、模型只能本地导入；社区版恢复了**在线拉取模型**，打开应用即可从魔搭 ModelScope 直接拉一个 MNN 模型下来对话。
 
 - 包名：`com.henry.local`
-- 版本：`1.3.0`（versionCode 1000004）
+- 版本：`1.4.0`（versionCode 1000005）
 - 目标 SDK：HarmonyOS API 26，向下兼容 HarmonyOS 6.0.0（API 20）
-- 安装包：[Releases v1.3.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.3.0) → `LocAI-1.3.0-signed.hap`（约 7.7 MB，不含模型；模型按需拉取）
+- 安装包：[Releases v1.4.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.4.0) → `LocAI-1.4.0-signed.hap`（约 7.7 MB，不含模型；模型按需拉取）
 
 ---
 
@@ -18,6 +18,7 @@ LocAI 把大模型完整跑在手机本地：装载模型后全程离线推理�
 - **端侧推理**：C++ NAPI 封装 `MNN::Transformer::Llm`，流式 Token 经线程安全函数回传 ArkUI，首 Token / 解码速率 / 峰值内存实时可见。
 - **开发者监控看板**：对话页标题栏波形图标进入，1 秒刷新，展示引擎装载耗时、实际下发配置、推理遥测、设备与 ABI、模型占用、下载链路等真实工程数据（详见下节）。
 - **对话体验**：Markdown 与代码高亮、公式排版、深度思考（CoT）折叠卡片、会话历史、复制与重新生成。
+- **附件与思考开关**：输入框左下角支持选择文本类附件（`.txt/.md/.json/.csv/.log/.py/.ets` 等，单文件最多 6 000 字），正文随问题一起送进模型；右侧「深度思考」胶囊可随时开关，关闭时 Qwen3 系列会追加 `/no_think` 关闭推理并隐藏思考卡片。
 - **模型级参数**：每个模型独立保存 temperature / top-p / 上下文长度 / 线程数 / 量化精度 / 系统提示词。
 - **隐私**：首启隐私政策同意页、设置页政策入口；`INTERNET` 权限只用于在线拉取模型，对话内容不出设备。
 
@@ -86,16 +87,16 @@ owner/name            # 不带域名时默认按魔搭解析
 
 **方式一：直接装已签名包（推荐先试）**
 
-1. 在 [Releases v1.3.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.3.0) 下载 `LocAI-1.3.0-signed.hap`，用 `SHA256SUMS.txt` 核对校验值；也可以直接用仓库 `dist/` 里的同名文件；
+1. 在 [Releases v1.4.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.4.0) 下载 `LocAI-1.4.0-signed.hap`，用 `SHA256SUMS.txt` 核对校验值；也可以直接用仓库 `dist/` 里的同名文件；
 2. 手机开启「开发者模式」与「USB 调试」，用数据线连电脑、允许调试授权；把 HAP 传到手机后在文件管理里点开安装，或电脑装好 DevEco Studio（自带 `hdc`）执行：
 
 ```powershell
 hdc list targets
-hdc install -r LocAI-1.3.0-signed.hap
+hdc install -r LocAI-1.4.0-signed.hap
 hdc shell aa start -a EntryAbility -b com.henry.local
 ```
 
-v1.3.0 的 signed 包用作者调试证书签名（Profile 已写入作者的设备 UDID），**只对作者本人已注册的设备有效**；其他设备请下载 `LocAI-1.3.0-unsigned.hap`，按方式二用你自己的调试证书签名后安装。
+v1.4.0 的 signed 包用作者调试证书签名（Profile 已写入作者的设备 UDID），**只对作者本人已注册的设备有效**；其他设备请下载 `LocAI-1.4.0-unsigned.hap`，按方式二用你自己的调试证书签名后安装。
 
 **方式二：自己签名（最稳）**
 
@@ -103,7 +104,7 @@ v1.3.0 的 signed 包用作者调试证书签名（Profile 已写入作者的设
 2. `File → Project Structure → Signing Configs` 勾选 **Automatically generate signature**，登录你的华为开发者账号（需实名）；
 3. 连接手机，点 **Run 'entry'**，DevEco 会用你的调试证书重签并直接装上。
 
-调试签名会写入你设备的 UDID，**只对你自己注册过的设备有效**，不要把它当成可分发的安装包。仓库里的 `dist/LocAI-1.3.0-unsigned.hap` 供你自己签名使用。
+调试签名会写入你设备的 UDID，**只对你自己注册过的设备有效**，不要把它当成可分发的安装包。仓库里的 `dist/LocAI-1.4.0-unsigned.hap` 供你自己签名使用。
 
 ## 从源码构建
 
@@ -172,6 +173,13 @@ locai_github/
 - 模型权重版权归各模型原作者，下载即表示你同意对应仓库的许可条款（魔搭 `MNN` 组织仓库均为公开模型）。
 
 ## 更新日志
+
+**1.4.0（2026-12-13）**
+
+- 输入框新增附件按钮：可选多个文本类附件，界面只显示文件名与体积，正文按 `【附件：文件名】` 拼进 prompt；单文件截断到 6 000 字，最多 3 个。
+- 新增「深度思考」开关：开启走模型默认推理；关闭时对 Qwen3 系列追加 `/no_think`，并隐藏思考卡片。开关状态跨会话记忆。
+- CoT 解析重构：以累计原文实时切分，支持 `<think>`、`thinking`、`reasoning`、`thought` 等标签，标签跨 token 也能识别；思考过程生成完自动折叠，可手动展开、可复制。
+- 用户消息气泡展示附件清单；会话持久化同步保存附件与思考开关状态。
 
 **1.3.0（2026-12-13）**
 

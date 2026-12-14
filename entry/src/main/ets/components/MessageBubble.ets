@@ -1,4 +1,4 @@
-import { ChatMessage } from '../model/ChatModel';
+import { ChatAttachment, ChatMessage } from '../model/ChatModel';
 import { Constants } from '../common/Constants';
 import { ThinkingCard } from './ThinkingCard';
 import { MarkdownView } from './MarkdownView';
@@ -10,7 +10,16 @@ import pasteboard from '@ohos.pasteboard';
 @Component
 export struct MessageBubble {
   @ObjectLink message: ChatMessage;
+  /** 全局思考开关关掉时，连历史里的思考卡片也不再展开 */
+  @Prop showThinking: boolean = true;
   onRegenerate?: () => void;
+
+  private sizeLabel(bytes: number): string {
+    if (bytes >= 1024) {
+      return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    }
+    return `${bytes} B`;
+  }
 
   build() {
     Row() {
@@ -29,7 +38,7 @@ export struct MessageBubble {
           .margin({ right: 10, top: 2 })
 
         Column() {
-          if (this.message.thinkingContent) {
+          if (this.message.thinkingContent && this.showThinking && this.message.thinkingEnabled) {
             ThinkingCard({
               thinkingText: this.message.thinkingContent,
               isGenerating: this.message.isGenerating
@@ -83,20 +92,49 @@ export struct MessageBubble {
       } else {
         Blank()
 
-        Text(this.message.content)
-          .fontSize(Constants.FONT_BODY)
-          .fontColor(Color.White)
-          .lineHeight(25)
-          .padding({ left: 14, right: 14, top: 10, bottom: 10 })
-          .backgroundColor(Constants.COLOR_USER_BUBBLE)
-          .borderRadius({
-            topLeft: 18,
-            topRight: 6,
-            bottomLeft: 18,
-            bottomRight: 18
-          })
-          .constraintSize({ maxWidth: '78%' })
-          .textAlign(TextAlign.Start)
+        Column({ space: 6 }) {
+          Text(this.message.content)
+            .fontSize(Constants.FONT_BODY)
+            .fontColor(Color.White)
+            .lineHeight(25)
+            .width('100%')
+
+          if (this.message.attachments.length > 0) {
+            Divider()
+              .color('#33FFFFFF')
+              .strokeWidth(0.5)
+              .margin({ top: 2 })
+
+            ForEach(this.message.attachments, (file: ChatAttachment) => {
+              Row({ space: 6 }) {
+                Text('TXT')
+                  .fontSize(9)
+                  .fontWeight(FontWeight.Bold)
+                  .letterSpacing(0.5)
+                  .fontColor('#B3FFFFFF')
+                Text(file.name)
+                  .fontSize(Constants.FONT_BADGE)
+                  .fontColor('#E6FFFFFF')
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .constraintSize({ maxWidth: 168 })
+                Text(this.sizeLabel(file.sizeBytes))
+                  .fontSize(10)
+                  .fontColor('#99FFFFFF')
+              }
+            }, (file: ChatAttachment) => file.name)
+          }
+        }
+        .alignItems(HorizontalAlign.Start)
+        .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+        .backgroundColor(Constants.COLOR_USER_BUBBLE)
+        .borderRadius({
+          topLeft: 18,
+          topRight: 6,
+          bottomLeft: 18,
+          bottomRight: 18
+        })
+        .constraintSize({ maxWidth: '78%' })
       }
     }
     .width('100%')
