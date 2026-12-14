@@ -1,0 +1,46 @@
+{
+  "app": {
+    // 签名配置不入库：用 DevEco Studio 的自动签名，或自己填 material。
+    // 不要把 .p12 / .cer / .p7b / 密码提交到仓库。
+    "products": [
+      {
+        "name": "default",
+        "signingConfig": "default",
+        // compileSdkVersion 不在此显式配置：HarmonyOS 运行环境默认使用 DevEco Studio 自带 SDK（API 26）
+        "targetSdkVersion": "26.0.0",
+        // 向下兼容到 HarmonyOS 6.0.0 (API 20)，保证真机可安装
+        "compatibleSdkVersion": "6.0.0(20)",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "release"
+      }
+    ],
+    "signingConfigs": []
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    }
+  ]
+}
