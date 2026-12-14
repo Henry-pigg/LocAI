@@ -32,3 +32,6 @@ cfgcheck*/
 .certs/
 .cert/
 release/
+
+# 签名包禁止入库（含开发者实名与设备 UDID）
+dist/*-signed.hap
