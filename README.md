@@ -5,15 +5,15 @@
 LocAI 把大模型完整跑在手机本地：装载模型后全程离线推理，对话内容不出设备。这个仓库是 **LocAI 社区版（GitHub 分发版）**，与华为应用市场版本的区别是：应用市场版为了过审不联网、模型只能本地导入；社区版恢复了**在线拉取模型**，打开应用即可从魔搭 ModelScope 直接拉一个 MNN 模型下来对话。
 
 - 包名：`com.henry.local`
-- 版本：`1.1.0`（versionCode 1000002）
+- 版本：`1.2.0`（versionCode 1000003）
 - 目标 SDK：HarmonyOS API 26，向下兼容 HarmonyOS 6.0.0（API 20）
-- 安装包：`dist/LocAI-1.1.0-signed.hap`（约 7.5 MB，不含模型；模型按需拉取）
+- 安装包：[Releases v1.2.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.2.0) → `LocAI-1.2.0-signed.hap`（约 7.6 MB，不含模型；模型按需拉取）
 
 ---
 
 ## 功能
 
-- **在线模型库**：从魔搭 ModelScope 的 `MNN` 组织公开仓库拉取模型，内置 Qwen3-0.6B、Qwen2.5-0.5B / 1.5B、TinyLlama-1.1B、Qwen3-1.7B 五个条目，带实时进度、速度与体积。
+- **在线模型库**：内置 12 个可直接装载的 MNN 模型（0.36B 到 8B），带实时进度、速度与体积；也可以**粘贴魔搭 / HuggingFace / hf-mirror 的仓库链接**，应用会读取仓库文件清单后逐文件下载（不依赖系统下载器，失败自动重试）。
 - **本地导入**：自己用 `llmexport.py` 导出 MNN 模型目录，打成 zip 后从文件选择器导入（解压、识别 `config.json`、登记清单）。
 - **端侧推理**：C++ NAPI 封装 `MNN::Transformer::Llm`，流式 Token 经线程安全函数回传 ArkUI，首 Token / 解码速率 / 峰值内存实时可见。
 - **对话体验**：Markdown 与代码高亮、公式排版、深度思考（CoT）折叠卡片、会话历史、复制与重新生成。
@@ -24,19 +24,37 @@ LocAI 把大模型完整跑在手机本地：装载模型后全程离线推理�
 
 | 模型 | 参数量 | 大小 | 说明 |
 | --- | --- | --- | --- |
-| Qwen3-0.6B | 0.6B | 399.5 MB | 推荐，中文对话与指令跟随最稳 |
-| Qwen2.5-0.5B-Instruct | 0.5B | 255.3 MB | 最轻量，下载与装载最快 |
-| TinyLlama-1.1B-Chat | 1.1B | 526.5 MB | 英文对话，中文辅助 |
-| Qwen2.5-1.5B-Instruct | 1.5B | 788 MB | 能力与速度均衡，建议 8 GB 内存 |
-| Qwen3-1.7B | 1.7B | 1077 MB | 长回答质量最好，装载较慢 |
+| Qwen3-0.6B | 0.6B | 402 MB | 推荐，中文对话与指令跟随最稳 |
+| Qwen2.5-0.5B-Instruct | 0.5B | 257 MB | 最轻量中文，下载与装载最快 |
+| SmolLM2-360M-Instruct | 0.36B | 198 MB | 体积最小，英文为主 |
+| TinyLlama-1.1B-Chat | 1.1B | 528 MB | 英文对话，中文辅助 |
+| Llama-3.2-1B-Instruct | 1B | 632 MB | 英文理解与写作强于 TinyLlama |
+| Qwen2.5-1.5B-Instruct | 1.5B | 791 MB | 能力与速度均衡，建议 8 GB 内存 |
+| Qwen2.5-Coder-1.5B-Instruct | 1.5B | 837 MB | 专攻代码补全与报错解释 |
+| SmolLM2-1.7B-Instruct | 1.7B | 871 MB | 英文综合能力同档最强 |
+| Qwen3-1.7B | 1.7B | 1080 MB | 长回答质量好，装载较慢 |
+| Qwen3-4B-Instruct-2507 | 4B | 2354 MB | 手机端最强中文档位，建议 12 GB 内存 |
+| Qwen2.5-7B-Instruct | 7B | 3592 MB | 接近桌面端体验，需预留 5 GB 空间 |
+| Qwen3-8B | 8B | 3845 MB | 目录天花板，建议 16 GB 内存 |
 
-下载地址拼装规则（公开仓库，无需登录）：
+内置目录的下载地址拼装规则（魔搭公开仓库，无需登录）：
 
 ```
 https://modelscope.cn/api/v1/models/{owner}/{repo}/repo?Revision=master&FilePath={file}
 ```
 
-每个模型固定 5 个文件：`config.json`、`llm_config.json`、`llm.mnn`、`llm.mnn.weight`、`tokenizer.mtok`。下载完成后落到应用私有目录 `files/models/<id>/` 并登记到 `files/models/manifest.json`。
+**自定义仓库**：在「在线模型库」顶部粘贴仓库链接即可，支持三种来源，自动识别域名：
+
+```
+https://modelscope.cn/models/owner/name
+https://huggingface.co/owner/name
+https://hf-mirror.com/owner/name
+owner/name            # 不带域名时默认按魔搭解析
+```
+
+应用会先读仓库文件清单（魔搭 `repo/files` 接口、HF `api/models?blobs=true`），自动选中根目录或含 `llm.mnn.weight` 的子目录，下载其中全部模型文件（文档、示例图、脚本会被跳过）；有 `tokenizer.mtok` 的新导出会跳过冗余的 `embeddings_bf16.bin`，省掉一半体积。每个文件按清单大小校验，失败自动重试 3 次。
+
+下载完成后落到应用私有目录 `files/models/<id>/` 并登记到 `files/models/manifest.json`。
 
 ## 安装（侧载）
 
@@ -44,16 +62,16 @@ https://modelscope.cn/api/v1/models/{owner}/{repo}/repo?Revision=master&FilePath
 
 **方式一：直接装已签名包（推荐先试）**
 
-1. 手机开启「开发者模式」与「USB 调试」，用数据线连电脑，手机上允许调试授权；
-2. 电脑装好 DevEco Studio（自带 `hdc`），执行：
+1. 在 [Releases v1.2.0](https://github.com/Henry-pigg/LocAI/releases/tag/v1.2.0) 下载 `LocAI-1.2.0-signed.hap`，用 `SHA256SUMS.txt` 核对校验值；也可以直接用仓库 `dist/` 里的同名文件；
+2. 手机开启「开发者模式」与「USB 调试」，用数据线连电脑、允许调试授权；把 HAP 传到手机后在文件管理里点开安装，或电脑装好 DevEco Studio（自带 `hdc`）执行：
 
 ```powershell
 hdc list targets
-hdc install -r dist\LocAI-1.1.0-signed.hap
+hdc install -r LocAI-1.2.0-signed.hap
 hdc shell aa start -a EntryAbility -b com.henry.local
 ```
 
-`dist/` 里的包使用作者在 AGC 申请的**发布证书 + app_gallery 发布 Profile** 签名（有效期至 2029-11-22），签名链校验通过。如果系统提示签名与设备策略不符（部分机型会拦发布证书直装），改用方式二。
+v1.2.0 的 signed 包用作者调试证书签名（Profile 已写入作者的设备 UDID），**只对作者本人已注册的设备有效**；其他设备请下载 `LocAI-1.2.0-unsigned.hap`，按方式二用你自己的调试证书签名后安装。
 
 **方式二：自己签名（最稳）**
 
@@ -61,7 +79,7 @@ hdc shell aa start -a EntryAbility -b com.henry.local
 2. `File → Project Structure → Signing Configs` 勾选 **Automatically generate signature**，登录你的华为开发者账号（需实名）；
 3. 连接手机，点 **Run 'entry'**，DevEco 会用你的调试证书重签并直接装上。
 
-调试签名会写入你设备的 UDID，**只对你自己注册过的设备有效**，不要把它当成可分发的安装包。仓库里的 `dist/LocAI-1.1.0-unsigned.hap` 供你自己签名使用。
+调试签名会写入你设备的 UDID，**只对你自己注册过的设备有效**，不要把它当成可分发的安装包。仓库里的 `dist/LocAI-1.2.0-unsigned.hap` 供你自己签名使用。
 
 ## 从源码构建
 
@@ -119,7 +137,7 @@ locai_github/
 
 - 仅打包 `arm64-v8a`（MNN 原生库如此），**x86_64 模拟器装不上**，请用真机。
 - 1.5B / 1.7B 模型首轮装载峰值内存较高，内存小于 8 GB 的设备建议先用 0.5B / 0.6B。
-- 在线拉取只覆盖魔搭 `MNN` 组织的公开仓库；想用别的模型请自行导出后用 zip 导入。
+- 在线拉取支持魔搭 / HuggingFace / hf-mirror 的**公开**仓库；私有仓库需要登录，社区版不支持。
 - 发布证书签名包在部分机型会被系统策略拦下，这是鸿蒙分发机制决定的，此时请自行用调试证书签名。
 
 ## 许可
@@ -129,6 +147,13 @@ locai_github/
 - 模型权重版权归各模型原作者，下载即表示你同意对应仓库的许可条款（魔搭 `MNN` 组织仓库均为公开模型）。
 
 ## 更新日志
+
+**1.2.0（2026-12-13）**
+
+- 修复在线拉取「网络异常」：不再走系统下载器，改为应用内 http 流式下载，带 UA、真实状态码与逐文件大小校验，失败自动重试 3 次。
+- 在线模型从 5 个扩到 12 个（新增 SmolLM2-360M / 1.7B、Llama-3.2-1B、Qwen2.5-Coder-1.5B、Qwen3-4B-2507、Qwen2.5-7B、Qwen3-8B）。
+- 新增自定义仓库：粘贴魔搭 / HuggingFace / hf-mirror 链接即可下载，自动识别模型子目录，兼容新旧两种 MNN 导出格式。
+- 有 tokenizer.mtok 的新导出自动跳过冗余 embeddings，下载体积减半。
 
 **1.1.0（2026-11-25）**
 

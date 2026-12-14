@@ -1,3 +1,2 @@
-SHA256 (LocAI-1.1.0-signed.hap) 207e8fba57d739a0e00bc4f1830e7095be0f4ac8474fb3e7dcb025d5143ed4e4
-SHA256 (LocAI-1.1.0-unsigned.hap) 89aa42ad71dda7e6aa9825730a500dcd61977f4474cb977fe3ae17d829c98702
-
+3aebe2975c7b439ee0c61daecbfc57cb0a76743229b9de6234cf9dcac34ba347  LocAI-1.2.0-signed.hap
+85b161dbf1224ba5871665c5143cdc4e53b649d9a852efb9f93b3ddd0ab60ddc  LocAI-1.2.0-unsigned.hap
